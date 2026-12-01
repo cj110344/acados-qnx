@@ -1,0 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1ffd53d..9030d4b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -346,6 +346,13 @@ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
+ 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DOS_LINUX")
+ 	set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -DOS_LINUX")
+ endif()
++# QNX Neutrino (SDP 7.x/8.x) uses ELF objects and the System V calling convention
++# on x86_64 and the AAPCS64 on aarch64, the same as Linux, so the Linux code paths
++# of the assembly kernels (symbol directives, prologues) apply unchanged.
++if(CMAKE_SYSTEM_NAME MATCHES "QNX")
++	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DOS_LINUX")
++	set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -DOS_LINUX")
++endif()
+ if(CMAKE_SYSTEM_NAME MATCHES "Darwin")
+ 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DOS_MAC")
+ 	set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -DOS_MAC")
