@@ -450,5 +450,8 @@ int main(int argc, char **argv)
         printf("final state: x=%+.3f m  angle=%+.2f deg  (0 deg = upright)\n", x[0], (a - M_PI) * 180.0 / M_PI);
     }
     mpc_free(mpc);
+    /* exit status: 1 solver errors, 3 only deadline misses, 0 clean run
+     * (run-on-target.sh can tolerate 3 with ALLOW_MISSES=1) */
+    if (stats.solver_errors) return 1;
     return stats.misses ? 3 : 0;
 }

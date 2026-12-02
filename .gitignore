@@ -2,3 +2,5 @@ out/
 third_party/
 __pycache__/
 *.o
+host/macos/ssh/*_ed25519*
+host/macos/ssh/config
