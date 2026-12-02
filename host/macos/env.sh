@@ -25,6 +25,7 @@ QNX_HOME_DIR=$(cd "$QNX_HOME_DIR" && pwd)
 # QEMU virtual machine (built by make-qnx-vm.sh, inside the git-ignored out/)
 : "${QNX_VM_DIR:=$REPO_ROOT/out/qnx-vm}"
 : "${QNX_VM_SSH_PORT:=2222}"
+: "${QNX_VM_DIR_X86:=$REPO_ROOT/out/qnx-vm-x86_64}"
 SSH_KEY=$HOST_DIR/ssh/qnxvm_ed25519
 SSH_CONFIG=$HOST_DIR/ssh/config
 
