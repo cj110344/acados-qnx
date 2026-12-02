@@ -303,7 +303,7 @@ which run at priority 10, so a background load would leave you without a
 prompt until it ends.
 
 ```sh
-pidin info | head -3                       # number of CPUs
+pidin info | grep -c '^Processor'          # number of CPUs
 echo clear > /dev/mpc; ./cpuload -n 8 -p 30 -t 10; cat /dev/mpc
 ```
 
