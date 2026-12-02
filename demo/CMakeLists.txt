@@ -27,14 +27,21 @@ target_include_directories(cartpole_solver PUBLIC
   ${ACADOS_INSTALL_DIR}/include/blasfeo/include
   ${ACADOS_INSTALL_DIR}/include/hpipm/include)
 # static acados libraries: the binaries then run on the target without extra .so files
-find_library(ACADOS_LIB NAMES libacados.a acados PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH REQUIRED)
-find_library(HPIPM_LIB NAMES libhpipm.a hpipm PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH REQUIRED)
-find_library(BLASFEO_LIB NAMES libblasfeo.a blasfeo PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH REQUIRED)
-find_library(QPOASES_LIB NAMES libqpOASES_e.a qpOASES_e PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH)
-set(ACADOS_LIBS ${ACADOS_LIB} ${HPIPM_LIB} ${BLASFEO_LIB})
-if(QPOASES_LIB)
-  list(APPEND ACADOS_LIBS ${QPOASES_LIB})
-endif()
+find_library(ACADOS_LIB NAMES libacados.a acados PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+find_library(HPIPM_LIB NAMES libhpipm.a hpipm PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+find_library(BLASFEO_LIB NAMES libblasfeo.a blasfeo PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+find_library(QPOASES_LIB NAMES libqpOASES_e.a qpOASES_e PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+# libacados.a also references the optional QP solvers acados was built with
+# (build.sh enables OSQP and DAQP); link their static archives when present.
+find_library(OSQP_LIB NAMES libosqpstatic.a PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_library(DAQP_LIB NAMES libdaqpstat.a PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+set(ACADOS_LIBS ${ACADOS_LIB} ${HPIPM_LIB})
+foreach(_l QPOASES_LIB OSQP_LIB DAQP_LIB)
+  if(${_l})
+    list(APPEND ACADOS_LIBS ${${_l}})
+  endif()
+endforeach()
+list(APPEND ACADOS_LIBS ${BLASFEO_LIB})
 target_link_libraries(cartpole_solver PUBLIC ${ACADOS_LIBS} m)
 
 add_library(demo_common STATIC src/plant.c src/rtstats.c src/ascii_view.c src/mpc.c)

@@ -7,7 +7,7 @@ if(NOT ACADOS_INSTALL_DIR)
 endif()
 set(CMAKE_C_STANDARD 99)
 
-find_library(BLASFEO_LIB NAMES libblasfeo.a blasfeo PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH REQUIRED)
+find_library(BLASFEO_LIB NAMES libblasfeo.a blasfeo PATHS ${ACADOS_INSTALL_DIR}/lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 add_executable(blasfeo_check blasfeo_check.c)
 target_include_directories(blasfeo_check PRIVATE ${ACADOS_INSTALL_DIR}/include/blasfeo/include)
 target_link_libraries(blasfeo_check ${BLASFEO_LIB} m)

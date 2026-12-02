@@ -54,11 +54,13 @@ for p in "$TOP"/patches/*.patch; do
     *hpipm*) dir=$SRC/external/hpipm ;;
     *) dir=$SRC ;;
     esac
-    if git -C "$dir" apply --check "$p" 2>/dev/null; then
+    # test "already applied" first: a patch that only adds lines after unchanged
+    # context (0001) still passes a forward --check once applied
+    if git -C "$dir" apply --reverse --check "$p" 2>/dev/null; then
+        echo "already applied: $(basename "$p")"
+    elif git -C "$dir" apply --check "$p" 2>/dev/null; then
         git -C "$dir" apply "$p"
         echo "applied $(basename "$p")"
-    elif git -C "$dir" apply --reverse --check "$p" 2>/dev/null; then
-        echo "already applied: $(basename "$p")"
     else
         echo "patch does not apply: $p" >&2
         exit 1

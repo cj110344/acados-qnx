@@ -130,14 +130,16 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     len = rt_stats_format(&stats, buf, sizeof buf);
     pthread_mutex_unlock(&stats_lock);
 
-    off = ocb->offset;
+    /* RESMGR_OCB_T is void unless redefined before <sys/resmgr.h>; the
+     * default iofunc layer hands us an iofunc_ocb_t. */
+    off = ((iofunc_ocb_t *)ocb)->offset;
     if (off >= len) {
         MsgReply(ctp->rcvid, 0, NULL, 0);
         return _RESMGR_NOREPLY;
     }
     n = (size_t)(len - off);
     if (n > msg->i.nbytes) n = msg->i.nbytes;
-    ocb->offset += n;
+    ((iofunc_ocb_t *)ocb)->offset += n;
     MsgReply(ctp->rcvid, (long)n, buf + off, n);
     return _RESMGR_NOREPLY;
 }

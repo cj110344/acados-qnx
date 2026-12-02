@@ -1,0 +1,19 @@
+BLASFEO armv8a: include the generated blasfeo_target.h via the include path.
+
+kernel/armv8a/kernel_dgetrf_pivot_lib4.c includes "../../include/blasfeo_target.h",
+but the CMake build generates that header in ${CMAKE_BINARY_DIR}/include, not in the
+source tree, so every CMake build of an ARMV8A target fails (not QNX-specific).
+
+diff --git a/kernel/armv8a/kernel_dgetrf_pivot_lib4.c b/kernel/armv8a/kernel_dgetrf_pivot_lib4.c
+index 6b67d7e..1cc8493 100644
+--- a/kernel/armv8a/kernel_dgetrf_pivot_lib4.c
++++ b/kernel/armv8a/kernel_dgetrf_pivot_lib4.c
+@@ -37,7 +37,7 @@
+ #include <stdio.h>
+ 
+ 
+-#include "../../include/blasfeo_target.h"
++#include <blasfeo_target.h>
+ #include "../../include/blasfeo_common.h"
+ #include "../../include/blasfeo_d_aux.h"
+ #include "../../include/blasfeo_d_kernel.h"
