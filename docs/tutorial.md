@@ -221,12 +221,14 @@ Start the plant, then the controller:
 
 ```sh
 ./cartpole_plant &
-./mpc_controller -k 5,10
+./mpc_controller -q -t 15 -k 5,10
 ```
 
 The plant draws the pendulum in your terminal. The controller swings it up
 in about two seconds, and at 5 s and 10 s gives the pole a tap that it has
-to recover from.
+to recover from. `-q` keeps the controller's once-per-second status line out
+of the animation (or run the controller in a second ssh session without
+`-q`); without `-t` it runs until you press Ctrl-C.
 
 ## 8. How the real-time loop uses QNX
 
@@ -292,19 +294,37 @@ race with it on the plant connection.
 
 ## 9. Put the system under load
 
-Start four busy threads below the controller's priority and watch the
-statistics:
+Keep the controller running in the background
+(`./cartpole_plant -q & ./mpc_controller -q &`) and start one busy thread per
+CPU, below the controller's priority (`-p` is a `SCHED_FIFO` priority; the
+controller runs at 60). Run the load in the foreground with a time limit:
+four `SCHED_FIFO` threads on four CPUs also starve your shell and `sshd`,
+which run at priority 10, so a background load would leave you without a
+prompt until it ends.
 
 ```sh
-./cpuload -n 4 -p 30 &
-echo clear > /dev/mpc; sleep 10; cat /dev/mpc
+pidin info | head -3                       # number of CPUs
+echo clear > /dev/mpc; ./cpuload -n 8 -p 30 -t 10; cat /dev/mpc
 ```
 
-The controller keeps its deadlines because the QNX scheduler always runs
-the highest-priority ready thread. Now start the load *above* the
-controller (`./cpuload -n 4 -p 70`) and the misses appear immediately. That
-is the experiment that shows why priority assignment, not raw speed,
-decides whether a control loop is real-time.
+With KVM on an i7-12700K (8 vCPUs) this gives 0 misses in 500 cycles; a
+60 s run gives 0 misses in 3000 cycles with a worst response of 3.1 ms. The
+controller keeps its deadlines because the QNX scheduler always runs the
+highest-priority ready thread.
+
+Now put the load *above* the controller:
+
+```sh
+echo clear > /dev/mpc; ./cpuload -n 8 -p 70 -t 10; cat /dev/mpc
+```
+
+Nearly every period is missed: the controller does not run at all for 10
+seconds. `/dev/mpc` reports how many of the misses are periods that were
+skipped entirely. When the load ends the controller resumes on the next
+period. Use as many threads as there are CPUs: with one CPU left free
+(tested: `-n 3` on a 4-CPU target) the controller still runs on time. That is the experiment
+that shows why priority assignment, not raw speed, decides whether a
+control loop is real-time.
 
 ## 10. Interpret the numbers honestly
 
@@ -315,8 +335,12 @@ correct results with solve times around 2 ms and occasional spikes of
 15–25 ms that cause a few deadline misses. Those spikes are the host, not
 QNX. Use `ALLOW_MISSES=1 ./run-on-target.sh` there.
 
-On hardware, or with KVM on an x86_64 Linux host, the solve takes a fraction
-of a millisecond and the controller has most of each 20 ms period to spare.
+With KVM (x86_64, `-cpu host`) the median solve is about 0.1 ms with the
+AVX2 kernels and 0.12 ms with `GENERIC`, the worst response is about 1.5 ms
+without load and 3.1 ms under load, and the controller has most of each
+20 ms period to spare. Under WSL2 the wake-up latency is around 0.4 ms
+because of the nested virtualization timer path; expect less on bare
+hardware.
 The comparison between `ARMV8A_ARM_CORTEX_A57` and `GENERIC` builds is
 meaningful only on hardware.
 

@@ -37,7 +37,8 @@ Details and the reasoning behind each patch: [docs/porting-notes.md](docs/portin
 You need QNX SDP 8.0 (a free non-commercial license is available from
 [qnx.com](https://www.qnx.com/products/everywhere/)) on an x86_64 Linux or
 Windows host. On an Apple Silicon Mac, [host/macos](host/macos/) runs the SDP in
-an x86_64 container and the QNX target in QEMU.
+an x86_64 container and the QNX target in QEMU; [host/linux](host/linux/)
+runs the x86_64 target with KVM on Linux or WSL2.
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
@@ -69,25 +70,42 @@ is in [docs/tutorial.md](docs/tutorial.md).
 ./mpc_controller -k 5,10 &     # swing-up, taps on the pole at 5 s and 10 s
 cat /dev/mpc                   # live wake-up / solve / response histograms
 echo kick > /dev/mpc           # tap the pole from the shell
-./cpuload -n 4 -p 30 &         # load every core below the controller priority
+./cpuload -n 8 -p 30 -t 10     # load every core below the controller priority
 ```
 
 ## Results
 
-Measured on QEMU (TCG emulation of 4 Cortex-A57 cores on an Apple M4), QNX 8.0,
-`run-on-target.sh`:
+**x86_64, hardware virtualization.** QNX 8.0 x86_64 in QEMU with KVM
+(`-cpu host`, 8 vCPUs) on an Intel Core i7-12700K under WSL2,
+`host/linux/deploy-and-test.sh`, control period 20 ms:
 
-| | `ARMV8A_ARM_CORTEX_A57` | `GENERIC` |
+| | `X64_INTEL_HASWELL` (AVX2/FMA) | `GENERIC` |
 |---|---|---|
-| `blasfeo_check` | all OK, max rel. error 5.2e-15 | all OK, max rel. error 6.0e-15 |
-| `mpc_bench` swing-up, 4 × 250 solves | 4/4 upright, 0 solver errors | 4/4 upright, 0 solver errors |
-| solve time median / p99 | 2.32 ms / 17.5 ms | 2.49 ms / 19.9 ms |
-| 20 ms loop, 501 cycles, deadline misses | 4 | 11 |
+| `blasfeo_check` | all OK, max rel. error 1.4e-14 | all OK |
+| `mpc_bench` swing-up, 4 × 250 solves | 4/4 upright | 4/4 upright |
+| solve time median / p99 / max | 101 / 762 / 920 µs | 121 / 952 / 1462 µs |
+| 10 s loop, 501 cycles: deadline misses | **0** | **0** |
+| response time p99 / max | 1218 / 1449 µs | 1448 / 1604 µs |
 
-These timings come from instruction-by-instruction emulation, so only the
-comparison between the two columns means anything; the tail latencies are the
-emulator's host scheduling. For reference, the same solver on a native x86_64
-Linux host (AVX2 kernels) solves in 0.13 ms median.
+Under load (`X64_INTEL_HASWELL`, `cpuload` busy threads on all 8 vCPUs):
+
+| Load | Cycles | Misses | Response p99 / max |
+|---|---|---|---|
+| none, 10 s | 501 | 0 | 1024 / 1261 µs |
+| 8 threads at `SCHED_FIFO` 30 (below the controller), 60 s | 3001 | **0** | 1218 / 3093 µs |
+| 8 threads at `SCHED_FIFO` 70 (above the controller), 10 s | 1 of 500 ran | 499 | controller starved, recovers afterwards |
+
+The worst response under load is about 15% of the 20 ms deadline. The
+wake-up latency (about 0.4 ms on average) is dominated by the nested
+virtualization timer path of WSL2, not by QNX; on bare hardware expect it to
+be much lower.
+
+**aarch64, emulation.** QNX 8.0 aarch64 in QEMU TCG (4 emulated Cortex-A57
+cores on an Apple M4): `blasfeo_check` passes for `ARMV8A_ARM_CORTEX_A57`
+(max rel. error 5.2e-15) and `GENERIC`, the swing-up succeeds 4/4 with both,
+and the median solve takes 2.3 ms vs 2.5 ms. Emulation adds 15–25 ms host
+scheduling spikes, so the real-time loop shows a few misses there
+(`ALLOW_MISSES=1`); it proves functional correctness on ARM, not timing.
 
 ## Regenerating the MPC code
 
