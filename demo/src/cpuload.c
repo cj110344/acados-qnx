@@ -3,6 +3,10 @@
  *
  * usage: cpuload [-n threads] [-p priority] [-t seconds]
  *   priority 0 = normal time-sharing (SCHED_OTHER), otherwise SCHED_FIFO.
+ *   -t  run time; 0 = until killed. Default: until killed for SCHED_OTHER,
+ *       20 s for SCHED_FIFO. FIFO threads on every CPU starve everything
+ *       below them -- including the shell, sshd and the "kill" you would use
+ *       to stop them -- so a FIFO load always ends by itself unless -t 0.
  *
  * With the controller at SCHED_FIFO 60 and cpuload below it (e.g. -p 30),
  * the control loop keeps every deadline. Put cpuload above it (-p 70) and
@@ -40,7 +44,7 @@ static void *burn(void *arg)
 int main(int argc, char **argv)
 {
     int opt, n = 1, prio = 0, i;
-    double secs = 0.0;
+    double secs = -1.0; /* -1: default, see usage */
     pthread_t *th;
 
     while ((opt = getopt(argc, argv, "n:p:t:")) != -1) {
@@ -54,6 +58,7 @@ int main(int argc, char **argv)
         }
     }
     if (n < 1) n = 1;
+    if (secs < 0) secs = prio > 0 ? 20.0 : 0.0;
     if (secs > 0) end_time = now_s() + secs;
 
     th = calloc((size_t)n, sizeof *th);
@@ -78,8 +83,11 @@ int main(int argc, char **argv)
             return 1;
         }
     }
-    printf("cpuload: %d thread(s) at %s %d%s\n", n, prio > 0 ? "SCHED_FIFO" : "SCHED_OTHER", prio,
-           secs > 0 ? "" : " until killed");
+    if (secs > 0)
+        printf("cpuload: %d thread(s) at %s %d for %.0f s\n", n, prio > 0 ? "SCHED_FIFO" : "SCHED_OTHER", prio, secs);
+    else
+        printf("cpuload: %d thread(s) at %s %d until killed\n", n, prio > 0 ? "SCHED_FIFO" : "SCHED_OTHER", prio);
+    fflush(stdout);
     for (i = 0; i < n; i++) pthread_join(th[i], NULL);
     return 0;
 }

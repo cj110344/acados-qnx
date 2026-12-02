@@ -368,8 +368,10 @@ int main(int argc, char **argv)
     t0 = (double)next.tv_sec;
 #endif
 
+    /* k is the index of the next period to serve; release(k) = t0 + k * period */
     for (k = 0; !stop; k++) {
-        double release = t0 + (double)k * period, woke, done, solve_us;
+        double release, woke, done, solve_us;
+        long nskip = 0, i;
         int st;
 
 #ifdef __QNX__
@@ -391,6 +393,29 @@ int main(int argc, char **argv)
         }
 #endif
         woke = now_s();
+        {
+            /* Index of the period whose release time has passed most
+             * recently (1 us tolerance for rounding; a pulse never arrives
+             * before its release). If the controller was starved, pulses
+             * for several periods are queued and would otherwise be served
+             * back to back with stale release times; instead skip to the
+             * current period (the skipped ones are counted as misses below,
+             * after operator commands such as "clear" are applied), drop
+             * the queued pulses of periods already handled, and let the
+             * plant run on with the last force over the skipped time. */
+            long cur = (long)floor((woke - t0 + 1e-6) / period);
+            if (cur < k) {
+                k--; /* stale pulse */
+                continue;
+            }
+            nskip = cur - k;
+            k = cur;
+            release = t0 + (double)k * period;
+        }
+        /* the plant kept running with the last force during skipped periods */
+        for (i = 0; i < nskip; i++) {
+            if (plant_call(CP_APPLY, u, period, x) != 0) break;
+        }
 
         /* operator commands and scheduled kicks */
         if (pending_cmd) {
@@ -410,6 +435,12 @@ int main(int argc, char **argv)
         if (next_kick < nkicks && release - t0 >= kicks[next_kick]) {
             plant_call(CP_KICK, KICK_DV, KICK_DOMEGA, x);
             next_kick++;
+        }
+
+        if (nskip > 0) {
+            pthread_mutex_lock(&stats_lock);
+            rt_stats_skipped(&stats, (uint64_t)nskip);
+            pthread_mutex_unlock(&stats_lock);
         }
 
         /* apply last force for one period, read the new state */

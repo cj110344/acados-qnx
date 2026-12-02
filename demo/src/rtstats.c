@@ -4,7 +4,9 @@
 #include <string.h>
 
 /* Bucket b covers [edge(b-1), edge(b)) with edge(b) = 2^(b/4) us, i.e. four
- * buckets per octave from 1 us up to 2^(63/4) us (~55 s). */
+ * buckets per octave from 1 us up to 2^((RT_HIST_BINS-1)/4) us: ~2^31.75 us
+ * (~58 min) for 128 bins. (With 64 bins the top edge was only ~55 ms, so
+ * every longer latency was reported as 55109 us in the percentiles.) */
 static double edge(int b) { return pow(2.0, b / 4.0); }
 
 static int bucket(double us)
@@ -72,6 +74,12 @@ void rt_stats_cycle(rt_stats_t *s, double wakeup_us, double solve_us, double res
     if (solver_status != 0 && solver_status != 2) s->solver_errors++;
 }
 
+void rt_stats_skipped(rt_stats_t *s, uint64_t n)
+{
+    s->skipped += n;
+    s->misses += n;
+}
+
 static int series_row(char *buf, int len, const char *name, const rt_series_t *r)
 {
     if (!r->n) return snprintf(buf, len, "  %-9s      -\n", name);
@@ -87,6 +95,11 @@ int rt_stats_format(const rt_stats_t *s, char *buf, int len)
                   (unsigned long long)s->cycles, (unsigned long long)s->misses,
                   (unsigned long long)s->solver_errors, s->period_us);
     if (n >= len) return len - 1;
+    if (s->skipped) {
+        n += snprintf(buf + n, len - n, "  (%llu of the misses are periods skipped while the controller could not run)\n",
+                      (unsigned long long)s->skipped);
+        if (n >= len) return len - 1;
+    }
     n += snprintf(buf + n, len - n, "  %-9s %9s %9s %9s %9s %9s   (us)\n", "", "min", "mean", "p99", "p99.9", "max");
     if (n >= len) return len - 1;
     n += series_row(buf + n, len - n, "wakeup", &s->wakeup);
