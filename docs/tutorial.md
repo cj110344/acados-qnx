@@ -321,7 +321,12 @@ echo clear > /dev/mpc; ./cpuload -n 8 -p 70 -t 10; cat /dev/mpc
 Nearly every period is missed: the controller does not run at all for 10
 seconds. `/dev/mpc` reports how many of the misses are periods that were
 skipped entirely. When the load ends the controller resumes on the next
-period. Use as many threads as there are CPUs: with one CPU left free
+period. The simulated plant only advances when the controller sends it a
+force, so the pole is frozen while the controller is starved; if it was
+mid-swing it resumes from there. Either way, `echo reset > /dev/mpc`
+re-initializes the solver and swings the pole up again without restarting
+the controller (tested 3 times on the emulated aarch64 VM: upright 2–3 s
+after the reset, 0 solver errors). Use as many threads as there are CPUs: with one CPU left free
 (tested: `-n 3` on a 4-CPU target) the controller still runs on time. That is the experiment
 that shows why priority assignment, not raw speed, decides whether a
 control loop is real-time.

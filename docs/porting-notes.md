@@ -83,6 +83,6 @@ advance the offset.
 |---|---|---|---|---|---|
 | QNX 8.0 x86_64 | X64_INTEL_HASWELL | QEMU KVM, i7-12700K (WSL2), 8 vCPUs | pass | 4/4 upright, median 101 µs | 0 misses / 501; 0 / 3001 under SCHED_FIFO 30 load |
 | QNX 8.0 x86_64 | GENERIC | QEMU KVM, i7-12700K (WSL2), 8 vCPUs | pass | 4/4 upright, median 121 µs | 0 misses / 501 |
-| QNX 8.0 aarch64le | ARMV8A_ARM_CORTEX_A57 | QEMU virt, TCG, 4 × A57 | pass | 4/4 upright | 4 misses / 501 (emulator jitter) |
+| QNX 8.0 aarch64le | ARMV8A_ARM_CORTEX_A57 | QEMU virt, TCG, 4 × A57 | pass | 4/4 upright | 4–6 misses / 501 (emulator jitter); reset after SCHED_FIFO 70 starvation: upright in 2–3 s, 3/3 |
 | QNX 8.0 aarch64le | GENERIC | QEMU virt, TCG, 4 × A57 | pass | 4/4 upright | 11 misses / 501 (emulator jitter) |
 | Linux x86_64 (QNX code path via patch) | X64_INTEL_HASWELL | native | pass | upright | 0 misses (POSIX build) |
