@@ -105,7 +105,11 @@ static int plant_call(uint16_t type, double a, double b, double x[4])
 
 /* Commands from /dev/mpc are applied by the control thread at the start of
  * the next cycle, so that only that thread talks to the plant. */
-static volatile int pending_cmd; /* 0 none, 1 kick, 2 reset, 3 clear */
+/* A bit set, so that commands written back to back are all applied. */
+#define CMD_KICK 1
+#define CMD_RESET 2
+#define CMD_CLEAR 4
+static int pending_cmd;
 
 /* ------------------------------------------------------------------ */
 /* /dev/mpc resource manager (QNX)                                     */
@@ -158,9 +162,9 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     if (n > 0 && resmgr_msgget(ctp, cmd, n, sizeof msg->i) == -1) return errno;
     cmd[n] = '\0';
 
-    if (strncmp(cmd, "kick", 4) == 0) pending_cmd = 1;
-    else if (strncmp(cmd, "reset", 5) == 0) pending_cmd = 2;
-    else if (strncmp(cmd, "clear", 5) == 0) pending_cmd = 3;
+    if (strncmp(cmd, "kick", 4) == 0) __atomic_fetch_or(&pending_cmd, CMD_KICK, __ATOMIC_SEQ_CST);
+    else if (strncmp(cmd, "reset", 5) == 0) __atomic_fetch_or(&pending_cmd, CMD_RESET, __ATOMIC_SEQ_CST);
+    else if (strncmp(cmd, "clear", 5) == 0) __atomic_fetch_or(&pending_cmd, CMD_CLEAR, __ATOMIC_SEQ_CST);
     else return EINVAL;
 
     _IO_SET_WRITE_NBYTES(ctp, nbytes);
@@ -418,15 +422,15 @@ int main(int argc, char **argv)
         }
 
         /* operator commands and scheduled kicks */
-        if (pending_cmd) {
-            int c = pending_cmd;
-            pending_cmd = 0;
-            if (c == 1) plant_call(CP_KICK, KICK_DV, KICK_DOMEGA, x);
-            if (c == 2) {
+        {
+            int c = __atomic_exchange_n(&pending_cmd, 0, __ATOMIC_SEQ_CST);
+            if (c & CMD_RESET) {
                 plant_call(CP_RESET, 0, 0, x);
+                mpc_reset(mpc, x); /* the old trajectory is meaningless now */
                 u = 0.0;
             }
-            if (c == 3) {
+            if (c & CMD_KICK) plant_call(CP_KICK, KICK_DV, KICK_DOMEGA, x);
+            if (c & CMD_CLEAR) {
                 pthread_mutex_lock(&stats_lock);
                 rt_stats_init(&stats, period * 1e6);
                 pthread_mutex_unlock(&stats_lock);
@@ -450,9 +454,15 @@ int main(int argc, char **argv)
         }
         st = mpc_step(mpc, x, &u, &solve_us);
         done = now_s();
+        /* A failed QP leaves a useless warm start behind (typically after
+         * the loop was starved and the state ran far from the predicted
+         * trajectory): start the next iteration from the measured state. */
+        if (st != 0 && st != 2) mpc_reset(mpc, x);
 
         pthread_mutex_lock(&stats_lock);
-        rt_stats_cycle(&stats, (woke - release) * 1e6, solve_us, (done - release) * 1e6, st);
+        /* the timer may fire a fraction of a microsecond before the nominal
+         * release because of clock-period rounding; report that as 0 */
+        rt_stats_cycle(&stats, woke > release ? (woke - release) * 1e6 : 0.0, solve_us, (done - release) * 1e6, st);
         pthread_mutex_unlock(&stats_lock);
 
 #ifndef __QNX__

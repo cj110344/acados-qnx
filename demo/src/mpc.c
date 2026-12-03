@@ -44,6 +44,18 @@ void mpc_free(mpc_t *m)
     free(m);
 }
 
+void mpc_reset(mpc_t *m, const double x[MPC_NX])
+{
+    double u0[1] = {0.0};
+    int i;
+    /* zero primal/dual iterates, reset integrator and QP memory */
+    cartpole_acados_reset(m->cap, 1, 0, 0, 0);
+    for (i = 0; i <= CARTPOLE_N; i++) {
+        ocp_nlp_out_set(m->config, m->dims, m->out, m->in, i, "x", (void *)x);
+        if (i < CARTPOLE_N) ocp_nlp_out_set(m->config, m->dims, m->out, m->in, i, "u", u0);
+    }
+}
+
 int mpc_step(mpc_t *m, const double x[MPC_NX], double *u, double *solve_us)
 {
     double t = 0.0;
